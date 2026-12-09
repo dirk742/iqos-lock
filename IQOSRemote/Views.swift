@@ -14,13 +14,61 @@ struct IQOSRemoteApp: App {
 
 struct RootView: View {
     @Environment(IQOSManager.self) private var m
+    @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         TabView {
-            DeviceView().tabItem { Label("设备", systemImage: "dot.radiowaves.left.and.right") }
-            SettingsView().tabItem { Label("控制", systemImage: "slider.horizontal.3") }
-            DebugView().tabItem { Label("调试", systemImage: "terminal") }
+            DeviceView().tabItem { Label("Device", systemImage: "dot.radiowaves.left.and.right") }
+            SettingsView().tabItem { Label("Settings", systemImage: "slider.horizontal.3") }
+            DebugView().tabItem { Label("Debug", systemImage: "terminal") }
         }
         .tint(.teal)
+        .task { m.requestNotificationPermission() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await m.poll(force: true) } }
+        }
+    }
+}
+
+// MARK: - Auto-lock card
+
+struct AutoLockCard: View {
+    @Environment(IQOSManager.self) private var m
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let now = ctx.date
+            VStack(alignment: .leading, spacing: 8) {
+                if !m.autoLockEnabled {
+                    Label("Auto-lock is off", systemImage: "lock.open").font(.headline)
+                    Text("Turn it on in Settings.").foregroundStyle(.secondary)
+                } else if let until = m.unlockAt, until > now {
+                    if let lockAt = m.pendingLockAt, lockAt > now {
+                        Label("Stick detected", systemImage: "flame").font(.headline)
+                        Text("Enjoy it. The IQOS locks at \(lockAt.formatted(date: .omitted, time: .shortened)).")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Label("Locked", systemImage: "lock.fill").font(.headline).foregroundStyle(.orange)
+                    }
+                    Text("Free again in \(Self.mmss(until.timeIntervalSince(now)))")
+                        .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                    Text("at \(until.formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary)
+                } else if m.unlockAt != nil {
+                    Label("Time is up", systemImage: "lock.open.fill").font(.headline).foregroundStyle(.green)
+                    Text(m.state == .ready ? "Unlocking…" : "Open the IQOS lid so the app can unlock it.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label("Ready", systemImage: "checkmark.circle").font(.headline).foregroundStyle(.green)
+                    Text("After your next stick the IQOS locks for \(m.lockMinutes) minutes.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    static func mmss(_ t: TimeInterval) -> String {
+        let s = max(0, Int(t.rounded(.up)))
+        return String(format: "%d:%02d", s / 60, s % 60)
     }
 }
 
@@ -33,60 +81,61 @@ struct DeviceView: View {
         NavigationStack {
             List {
                 Section { StatusHeader() }
+                Section("Auto-lock") { AutoLockCard() }
 
                 if m.state == .ready {
-                    Section("电量与统计") {
-                        StatRow(icon: "battery.75percent", title: "充电盒电量", value: m.chargerBattery.map { "\($0)%" })
+                    Section("Battery & stats") {
+                        StatRow(icon: "battery.75percent", title: "Charger battery", value: m.chargerBattery.map { "\($0)%" })
                         if m.model.hasHolder {
-                            StatRow(icon: "battery.100percent", title: "烟杆电量", value: m.holderBattery.map { "\($0)%" })
+                            StatRow(icon: "battery.100percent", title: "Holder battery", value: m.holderBattery.map { "\($0)%" })
                         }
-                        StatRow(icon: "bolt", title: "充电盒电压", value: m.chargerVoltage.map { String(format: "%.3f V", $0) })
-                        StatRow(icon: "number", title: "累计根数", value: m.puffCount.map { "\($0) 根" })
+                        StatRow(icon: "bolt", title: "Charger voltage", value: m.chargerVoltage.map { String(format: "%.3f V", $0) })
+                        StatRow(icon: "number", title: "Total sticks", value: m.puffCount.map { "\($0)" })
                     }
 
                     Section {
                         ForEach(Array(m.counters.enumerated()), id: \.offset) { _, c in
-                            StatRow(icon: "tag", title: String(format: "计数器 0x%02X", c.tag), value: "\(c.value)")
+                            StatRow(icon: "tag", title: String(format: "Counter 0x%02X", c.tag), value: "\(c.value)")
                         }
-                    } header: { Text("原始计数器（实验）") }
-                      footer: { Text("0x8E = 累计根数（每加热一根 +1，含未抽完的）。其余含义未确认。下拉刷新可重新读取") }
+                    } header: { Text("Raw counters (experimental)") }
+                      footer: { Text("0x8E = total sticks (+1 per heated stick, also unfinished ones). Others unknown. Pull down to refresh.") }
 
-                    Section("快捷操作") {
+                    Section("Quick actions") {
                         Button {
                             m.vibrating ? m.stopFind() : m.findDevice()
                         } label: {
-                            Label(m.vibrating ? "停止震动" : "震动寻机 (10 秒)",
+                            Label(m.vibrating ? "Stop vibrating" : "Find my IQOS (vibrate 10 s)",
                                   systemImage: m.vibrating ? "stop.circle.fill" : "iphone.radiowaves.left.and.right")
                         }
                         HStack {
-                            Button { m.setLocked(true) } label: { Label("上锁", systemImage: "lock.fill") }
+                            Button { m.setLocked(true) } label: { Label("Lock", systemImage: "lock.fill") }
                                 .buttonStyle(.bordered)
-                            Button { m.setLocked(false) } label: { Label("解锁", systemImage: "lock.open.fill") }
+                            Button { m.unlockNow() } label: { Label("Unlock", systemImage: "lock.open.fill") }
                                 .buttonStyle(.bordered)
                             Spacer()
-                            Text(m.locked.map { $0 ? "已上锁" : "已解锁" } ?? "")
+                            Text(m.locked.map { $0 ? "Locked" : "Unlocked" } ?? "")
                                 .foregroundStyle(.secondary).font(.footnote)
                         }
                     }
 
-                    Section("设备信息") {
-                        InfoRow("型号", m.model.rawValue)
+                    Section("Device info") {
+                        InfoRow("Model", m.model.rawValue)
                         InfoRow("Model No.", m.modelNumber)
-                        InfoRow("序列号", m.serialNumber)
-                        InfoRow("烟杆固件", m.stickFirmware)
-                        InfoRow("烟杆产品号", m.stickProduct)
+                        InfoRow("Serial number", m.serialNumber)
+                        InfoRow("Stick firmware", m.stickFirmware)
+                        InfoRow("Stick product", m.stickProduct)
                         if m.model.hasHolder {
-                            InfoRow("充电盒固件", m.holderFirmware)
-                            InfoRow("充电盒产品号", m.holderProduct)
+                            InfoRow("Charger firmware", m.holderFirmware)
+                            InfoRow("Charger product", m.holderProduct)
                         }
-                        InfoRow("软件版本", m.softwareRevision)
+                        InfoRow("Software version", m.softwareRevision)
                     }
                 }
 
                 if m.state == .scanning || !m.found.isEmpty, m.state != .ready {
-                    Section("附近设备") {
+                    Section("Nearby devices") {
                         if m.found.isEmpty {
-                            HStack { ProgressView(); Text("搜索中… 请开盖唤醒 IQOS").foregroundStyle(.secondary) }
+                            HStack { ProgressView(); Text("Searching… open the lid (pairing: hold button 4 s)").foregroundStyle(.secondary) }
                         }
                         ForEach(m.found) { d in
                             Button { m.connect(d.peripheral) } label: {
@@ -100,7 +149,7 @@ struct DeviceView: View {
                     }
                 }
             }
-            .navigationTitle("IQOS Remote")
+            .navigationTitle("IQOS Lock")
             .refreshable { if m.state == .ready { await m.refreshAll() } }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -116,12 +165,12 @@ struct StatusHeader: View {
 
     var statusText: String {
         switch m.state {
-        case .bluetoothOff: "蓝牙未开启"
-        case .idle: m.savedID != nil && m.autoReconnect ? "等待已保存设备…" : "未连接"
-        case .scanning: "正在搜索…"
-        case .connecting: "正在连接 \(m.deviceName ?? "")…"
-        case .discovering: "正在读取服务…"
-        case .ready: "已连接"
+        case .bluetoothOff: "Bluetooth is off"
+        case .idle: m.savedID != nil && m.autoReconnect ? "Waiting for your IQOS… (open the lid)" : "Not connected"
+        case .scanning: "Searching…"
+        case .connecting: "Connecting to \(m.deviceName ?? "")…"
+        case .discovering: "Reading device…"
+        case .ready: "Connected"
         }
     }
 
@@ -149,19 +198,19 @@ struct StatusHeader: View {
             HStack {
                 switch m.state {
                 case .ready, .connecting, .discovering:
-                    Button("断开", role: .destructive) { m.disconnect() }.buttonStyle(.bordered)
+                    Button("Disconnect", role: .destructive) { m.disconnect() }.buttonStyle(.bordered)
                     if m.state == .ready {
-                        Button("刷新") { Task { await m.refreshAll() } }.buttonStyle(.bordered)
+                        Button("Refresh") { Task { await m.refreshAll() } }.buttonStyle(.bordered)
                     }
                 case .scanning:
-                    Button("停止搜索") { m.stopScan() }.buttonStyle(.bordered)
+                    Button("Stop search") { m.stopScan() }.buttonStyle(.bordered)
                 default:
-                    Button("搜索 IQOS") { m.startScan() }.buttonStyle(.borderedProminent)
+                    Button("Search IQOS") { m.startScan() }.buttonStyle(.borderedProminent)
                         .disabled(m.state == .bluetoothOff)
                 }
                 Spacer()
                 if m.savedID != nil, m.state != .ready {
-                    Button("忘记设备") { m.forget() }.font(.footnote)
+                    Button("Forget device") { m.forget() }.font(.footnote)
                 }
             }
         }
@@ -205,48 +254,58 @@ struct SettingsView: View {
         @Bindable var mb = m
         NavigationStack {
             Form {
+                Section {
+                    Toggle("Auto-lock after each stick", isOn: $mb.autoLockEnabled)
+                    Stepper("Lock time: \(m.lockMinutes) min", value: $mb.lockMinutes, in: 5...180, step: 5)
+                    Stepper("Lock starts: \(m.lockDelayMinutes) min after the stick", value: $mb.lockDelayMinutes, in: 0...10)
+                    if m.unlockAt != nil {
+                        Button("Unlock now (end this lock)", role: .destructive) { m.unlockNow() }
+                    }
+                } header: { Text("Auto-lock") }
+                  footer: { Text("The lock time counts from the start of the stick. The delay lets you finish the stick before the IQOS locks. When the time is up you get a notification; open the app to unlock.") }
+
                 if m.state != .ready {
-                    Section { Text("请先在「设备」页连接 IQOS").foregroundStyle(.secondary) }
+                    Section { Text("Connect your IQOS on the Device tab first").foregroundStyle(.secondary) }
                 } else {
                     Section {
-                        Picker("LED 亮度", selection: binding({ m.brightnessHigh }) { m.setBrightness(high: $0) }) {
-                            Text("高亮").tag(true)
-                            Text("柔光").tag(false)
+                        Picker("LED brightness", selection: binding({ m.brightnessHigh }) { m.setBrightness(high: $0) }) {
+                            Text("High").tag(true)
+                            Text("Soft").tag(false)
                         }
                         .pickerStyle(.segmented)
-                    } header: { Text("LED 亮度") }
+                    } header: { Text("LED brightness") }
 
                     if m.model.supportsFlex {
                         Section {
                             Picker("FlexBattery", selection: binding({ m.flexBatteryEco }) { m.setFlexBattery(eco: $0) }) {
-                                Text("性能").tag(false)
+                                Text("Performance").tag(false)
                                 Text("ECO").tag(true)
                             }
                             .pickerStyle(.segmented)
-                            Toggle("Pause Mode 暂停模式", isOn: binding({ m.pauseMode }) { m.setPauseMode($0) })
-                            Toggle("FlexPuff 智能延长口数", isOn: binding({ m.flexPuff }) { m.setFlexPuff($0) })
+                            Toggle("Pause Mode", isOn: binding({ m.pauseMode }) { m.setPauseMode($0) })
+                            Toggle("FlexPuff (extra puffs)", isOn: binding({ m.flexPuff }) { m.setFlexPuff($0) })
                         } header: { Text("FlexBattery / FlexPuff") }
-                          footer: { Text("性能模式可连续使用；ECO 延长电池寿命") }
+                          footer: { Text("Performance: back-to-back use. ECO: longer battery life.") }
                     }
 
                     Section {
                         if m.model.supportsAutoStart {
-                            Toggle("AutoStart 插入自动加热", isOn: binding({ m.autoStart }) { m.setAutoStart($0) })
+                            Toggle("AutoStart (heat when stick inserted)", isOn: binding({ m.autoStart }) { m.setAutoStart($0) })
                         }
                         if m.model.supportsSmartGesture {
-                            Toggle("SmartGesture 抬手唤醒", isOn: binding({ m.smartGesture }) { m.setSmartGesture($0) })
+                            Toggle("SmartGesture (wake by lifting)", isOn: binding({ m.smartGesture }) { m.setSmartGesture($0) })
                         }
-                    } header: { Text("功能") }
-                      footer: { Text("SmartGesture 无法从设备读回，开关显示的是本 App 上次写入的值") }
+                    } header: { Text("Features") }
+                      footer: { Text("SmartGesture cannot be read back; the switch shows the last value this app wrote.") }
 
                     VibrationSection()
                 }
 
-                Section("连接") {
-                    Toggle("自动连接 / 断线重连", isOn: $mb.autoReconnect)
+                Section("Connection") {
+                    Toggle("Auto-connect / reconnect", isOn: $mb.autoReconnect)
                 }
             }
-            .navigationTitle("控制")
+            .navigationTitle("Settings")
         }
     }
 }
@@ -267,14 +326,14 @@ struct VibrationSection: View {
     var body: some View {
         Section {
             if m.vibration == nil {
-                Text("未读取到震动设置").foregroundStyle(.secondary)
+                Text("Vibration settings not read").foregroundStyle(.secondary)
             }
-            toggle("加热开始", \.heatingStart)
-            toggle("可以开始使用", \.startingToUse)
-            toggle("即将结束", \.puffEnd)
-            toggle("手动结束", \.manuallyTerminated)
+            toggle("Heating starts", \.heatingStart)
+            toggle("Ready to use", \.startingToUse)
+            toggle("Almost finished", \.puffEnd)
+            toggle("Stopped by hand", \.manuallyTerminated)
             if m.model.supportsChargeStartVibration {
-                Toggle("开始充电", isOn: Binding(
+                Toggle("Charging starts", isOn: Binding(
                     get: { m.vibration?.chargeStart ?? false },
                     set: { new in
                         var v = m.vibration ?? VibrationSettings()
@@ -282,8 +341,8 @@ struct VibrationSection: View {
                         m.setVibration(v)
                     }))
             }
-        } header: { Text("震动提醒") }
-          footer: { Text("写入后自动回读确认") }
+        } header: { Text("Vibration alerts") }
+          footer: { Text("Read back from the device after each change.") }
     }
 }
 
@@ -312,21 +371,21 @@ struct DebugView: View {
                 }
                 Divider()
                 HStack {
-                    TextField("十六进制，如 00 C0 02 23 C3", text: $hex)
+                    TextField("Hex, e.g. 00 C0 02 23 C3", text: $hex)
                         .font(.system(.body, design: .monospaced))
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
-                    Button("发送") { m.sendRaw(hex) }
+                    Button("Send") { m.sendRaw(hex) }
                         .buttonStyle(.borderedProminent)
                         .disabled(m.state != .ready || hex.isEmpty)
                 }
                 .padding()
             }
-            .navigationTitle("调试")
+            .navigationTitle("Debug")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Toggle("全部设备", isOn: $mb.showAllDevices).toggleStyle(.button).font(.footnote)
+                    Toggle("All devices", isOn: $mb.showAllDevices).toggleStyle(.button).font(.footnote)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     ShareLink(item: m.logText) { Image(systemName: "square.and.arrow.up") }

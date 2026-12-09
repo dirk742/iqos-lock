@@ -1,4 +1,5 @@
-// 公共配置。个人签名信息放在 Local.xcconfig（不进 git），见 Local.example.xcconfig。
+// Shared settings. Personal signing info goes in Local.xcconfig (not in git).
 DEVELOPMENT_TEAM =
-BUNDLE_ID_PREFIX = com.example
+BUNDLE_ID_PREFIX = com.dirk742
+INFOPLIST_FILE = Config/Info.plist
 #include? "Local.xcconfig"

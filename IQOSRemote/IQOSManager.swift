@@ -63,6 +63,17 @@ final class IQOSManager: NSObject {
     var vibrating = false
     var busy = false
 
+    // Auto-lock (see AutoLock.swift)
+    var autoLockEnabled: Bool { didSet { UserDefaults.standard.set(autoLockEnabled, forKey: "autoLockEnabled") } }
+    var lockMinutes: Int { didSet { UserDefaults.standard.set(lockMinutes, forKey: "lockMinutes") } }
+    var lockDelayMinutes: Int { didSet { UserDefaults.standard.set(lockDelayMinutes, forKey: "lockDelayMinutes") } }
+    var lastStickCount: Int? { didSet { UserDefaults.standard.set(lastStickCount, forKey: "lastStickCount") } }
+    var lastStickAt: Date? { didSet { UserDefaults.standard.set(lastStickAt, forKey: "lastStickAt") } }
+    var pendingLockAt: Date? { didSet { UserDefaults.standard.set(pendingLockAt, forKey: "pendingLockAt") } }
+    var unlockAt: Date? { didSet { UserDefaults.standard.set(unlockAt, forKey: "unlockAt") } }
+    @ObservationIgnored var lastPoll = Date.distantPast
+    @ObservationIgnored var pollTask: Task<Void, Never>?
+
     var log: [LogLine] = []
     var showAllDevices = false
     var autoReconnect: Bool {
@@ -84,9 +95,19 @@ final class IQOSManager: NSObject {
 
     override init() {
         autoReconnect = UserDefaults.standard.object(forKey: "autoReconnect") as? Bool ?? true
+        let d = UserDefaults.standard
+        autoLockEnabled = d.object(forKey: "autoLockEnabled") as? Bool ?? true
+        lockMinutes = d.object(forKey: "lockMinutes") as? Int ?? 30
+        lockDelayMinutes = d.object(forKey: "lockDelayMinutes") as? Int ?? 6
+        lastStickCount = d.object(forKey: "lastStickCount") as? Int
+        lastStickAt = d.object(forKey: "lastStickAt") as? Date
+        pendingLockAt = d.object(forKey: "pendingLockAt") as? Date
+        unlockAt = d.object(forKey: "unlockAt") as? Date
         super.init()
         central = CBCentralManager(delegate: self, queue: .main,
-                                   options: [CBCentralManagerOptionShowPowerAlertKey: true])
+                                   options: [CBCentralManagerOptionShowPowerAlertKey: true,
+                                             CBCentralManagerOptionRestoreIdentifierKey: "iqoslock.central"])
+        startPolling()
     }
 
     var savedID: UUID? {
@@ -244,6 +265,7 @@ final class IQOSManager: NSObject {
         await readInfo()
         await readSettings()
         await readStats()
+        await autoLockTick(enforce: true)
     }
 
     func readInfo() async {
@@ -275,7 +297,7 @@ final class IQOSManager: NSObject {
         if let f = try? await request(Cmd.telemetry) {
             counters = Parse.telemetryBlocks(f)
             let t = Parse.telemetry(f)
-            if let c = t.count { puffCount = c }
+            if let c = t.count { puffCount = c; checkStick(c) }
             if let d = t.days { daysUsed = d }
         }
         // Unverified: logged only, to work out which field (if any) is days of use.
@@ -419,11 +441,22 @@ extension IQOSManager: CBCentralManagerDelegate {
                 reconnectSaved()
             case .unauthorized:
                 state = .bluetoothOff
-                log(.error, "Bluetooth permission denied. Turn it on in Settings › IQOS Remote.")
+                log(.error, "Bluetooth permission denied. Turn it on in Settings › IQOS Lock.")
             default:
                 state = .bluetoothOff
                 resetDeviceState()
             }
+        }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        let restored = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first
+        MainActor.assumeIsolated {
+            guard let p = restored else { return }
+            peripheral = p
+            p.delegate = self
+            deviceName = p.name
+            info("Restored \(p.name ?? "IQOS") after background relaunch")
         }
     }
 
@@ -542,6 +575,7 @@ extension IQOSManager: CBPeripheralDelegate {
                 if bytes.count >= 3 { chargerBattery = Int(bytes[2]) }
                 if bytes.count >= 6 { chargerVoltage = Double(UInt16(bytes[4]) | UInt16(bytes[5]) << 8) / 1000 }
                 if bytes.count >= 7, model.hasHolder || model == .unknown { holderBattery = Int(bytes[6]) }
+                if state == .ready { Task { await poll() } }
             case IQOSUUID.modelNumber: modelNumber = text
             case IQOSUUID.serialNumber: serialNumber = text
             case IQOSUUID.softwareRevision: softwareRevision = text
