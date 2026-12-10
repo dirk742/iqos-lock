@@ -1,6 +1,6 @@
 # IQOS Remote · iPhone から IQOS ILUMA を操作
 
-[中文](README.md) · [English](README.en.md) · **日本語**
+[中文](README.zh.md) · [English](README.en.md) · **日本語**
 
 Web 版の IQOS 操作ツールは Web Bluetooth を使っていますが、**iPhone のブラウザはどれも Web Bluetooth に対応していない**ため、Android でしか使えません。
 IQOS Remote は、iPhone の Bluetooth で IQOS ILUMA に直接つなぐネイティブ iOS アプリです。

@@ -110,9 +110,13 @@ final class IQOSManager: NSObject {
         lockDelayMinutes = d.object(forKey: "lockDelayMinutes") as? Int ?? 0
         growDaily = d.object(forKey: "growDaily") as? Bool ?? true
         growMax = d.object(forKey: "growMax") as? Int ?? 60
-        // Default start: 10 Dec 2026 (30 min that day, +1 min each day after).
-        growStart = d.object(forKey: "growStart") as? Date
-            ?? Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 10)) ?? Date()
+        // Start of the daily growth: first launch (or the first logged stick, for older installs).
+        // Saved right away so it stays fixed across updates and re-installs.
+        let start = d.object(forKey: "growStart") as? Date
+            ?? (d.object(forKey: "stickLog") as? [Date])?.min()
+            ?? Date()
+        growStart = Calendar.current.startOfDay(for: start)
+        d.set(growStart, forKey: "growStart")
         lastStickCount = d.object(forKey: "lastStickCount") as? Int
         lastStickAt = d.object(forKey: "lastStickAt") as? Date
         pendingLockAt = d.object(forKey: "pendingLockAt") as? Date

@@ -7,6 +7,10 @@ Based on https://github.com/Youkou970701/iqos-remote (GPL-3.0). Changes in this 
   A local notification announces the end of the lock time.
 - Background Bluetooth (bluetooth-central) and state restoration.
 - English user interface; app name "IQOS Lock".
+- Lock right after the stick (delay 0 by default, adjustable 0-10 min).
+- Daily growth: the lock time grows by 1 minute per day, from the first launch, up to a maximum (default 60 min).
+- Statistics: Stats tab (today, yesterday, 7-day average, average gap, 14-day chart) and a daily summary notification.
 - GitHub Actions workflow that builds an unsigned IPA.
+- New README.md for this fork; the original Chinese README moved to README.zh.md.
 
 License: GPL-3.0, same as the original (see LICENSE).

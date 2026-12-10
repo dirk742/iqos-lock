@@ -1,6 +1,6 @@
 # IQOS Remote · Control your IQOS ILUMA from an iPhone
 
-[中文](README.md) · **English** · [日本語](README.ja.md)
+[中文](README.zh.md) · **English** · [日本語](README.ja.md)
 
 Web-based IQOS control tools rely on Web Bluetooth, which **no browser on iPhone supports**, so they only work on Android.
 IQOS Remote is a native iOS app that talks to an IQOS ILUMA directly over Bluetooth:
