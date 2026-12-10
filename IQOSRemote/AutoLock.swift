@@ -10,6 +10,20 @@ import UserNotifications
 extension IQOSManager {
     static let unlockNotificationID = "iqoslock.unlock"
 
+    /// Lock time that applies on the given day (daily growth included).
+    func lockMinutesOn(_ date: Date = Date()) -> Int {
+        guard growDaily else { return lockMinutes }
+        let cal = Calendar.current
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: growStart), to: cal.startOfDay(for: date)).day ?? 0
+        return min(max(lockMinutes, growMax), lockMinutes + max(0, days))
+    }
+
+    /// Sets today's lock time; daily growth continues from here.
+    func setTodayLockMinutes(_ minutes: Int) {
+        lockMinutes = minutes
+        growStart = Calendar.current.startOfDay(for: Date())
+    }
+
     /// Called whenever a fresh stick counter has been read from the device.
     func checkStick(_ count: Int) {
         guard let last = lastStickCount else {
@@ -28,7 +42,8 @@ extension IQOSManager {
         info("Auto-lock: new stick detected (total \(count))")
         guard autoLockEnabled else { return }
         pendingLockAt = now.addingTimeInterval(Double(lockDelayMinutes) * 60)
-        unlockAt = now.addingTimeInterval(Double(lockMinutes) * 60)
+        lockMinutesThisStick = lockMinutesOn(now)
+        unlockAt = now.addingTimeInterval(Double(lockMinutesThisStick) * 60)
         scheduleUnlockNotification()
     }
 
@@ -109,7 +124,7 @@ extension IQOSManager {
         guard let until = unlockAt else { return }
         let content = UNMutableNotificationContent()
         content.title = "IQOS free again"
-        content.body = "\(lockMinutes) minutes have passed. Open IQOS Lock to unlock your IQOS."
+        content.body = "\(lockMinutesThisStick) minutes have passed. Open IQOS Lock to unlock your IQOS."
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, until.timeIntervalSinceNow), repeats: false)
         let request = UNNotificationRequest(identifier: Self.unlockNotificationID, content: content, trigger: trigger)

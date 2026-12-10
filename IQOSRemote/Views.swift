@@ -58,7 +58,7 @@ struct AutoLockCard: View {
                         .foregroundStyle(.secondary)
                 } else {
                     Label("Ready", systemImage: "checkmark.circle").font(.headline).foregroundStyle(.green)
-                    Text("After your next stick the IQOS locks for \(m.lockMinutes) minutes.")
+                    Text("After your next stick the IQOS locks for \(m.lockMinutesOn(now)) minutes.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -256,13 +256,19 @@ struct SettingsView: View {
             Form {
                 Section {
                     Toggle("Auto-lock after each stick", isOn: $mb.autoLockEnabled)
-                    Stepper("Lock time: \(m.lockMinutes) min", value: $mb.lockMinutes, in: 5...180, step: 5)
+                    Stepper("Lock time today: \(m.lockMinutesOn(Date())) min",
+                            value: Binding(get: { m.lockMinutesOn(Date()) }, set: { m.setTodayLockMinutes($0) }),
+                            in: 1...180)
+                    Toggle("Add 1 minute every day", isOn: $mb.growDaily)
+                    if m.growDaily {
+                        Stepper("Up to: \(m.growMax) min", value: $mb.growMax, in: 5...180, step: 5)
+                    }
                     Stepper("Lock starts: \(m.lockDelayMinutes) min after the stick", value: $mb.lockDelayMinutes, in: 0...10)
                     if m.unlockAt != nil {
                         Button("Unlock now (end this lock)", role: .destructive) { m.unlockNow() }
                     }
                 } header: { Text("Auto-lock") }
-                  footer: { Text("The lock time counts from the start of the stick. The delay lets you finish the stick before the IQOS locks. When the time is up you get a notification; open the app to unlock.") }
+                  footer: { Text("The stick is counted when you finish it; the lock time counts from then. With \"Add 1 minute every day\" the lock time grows by 1 minute each day until the maximum. When the time is up you get a notification; open the app to unlock.") }
 
                 if m.state != .ready {
                     Section { Text("Connect your IQOS on the Device tab first").foregroundStyle(.secondary) }

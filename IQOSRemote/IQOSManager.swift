@@ -67,9 +67,14 @@ final class IQOSManager: NSObject {
     var autoLockEnabled: Bool { didSet { UserDefaults.standard.set(autoLockEnabled, forKey: "autoLockEnabled") } }
     var lockMinutes: Int { didSet { UserDefaults.standard.set(lockMinutes, forKey: "lockMinutes") } }
     var lockDelayMinutes: Int { didSet { UserDefaults.standard.set(lockDelayMinutes, forKey: "lockDelayMinutes") } }
+    // Daily growth: the lock time grows by growStep minutes per day, from lockMinutes on growStart, up to growMax.
+    var growDaily: Bool { didSet { UserDefaults.standard.set(growDaily, forKey: "growDaily") } }
+    var growMax: Int { didSet { UserDefaults.standard.set(growMax, forKey: "growMax") } }
+    var growStart: Date { didSet { UserDefaults.standard.set(growStart, forKey: "growStart") } }
     var lastStickCount: Int? { didSet { UserDefaults.standard.set(lastStickCount, forKey: "lastStickCount") } }
     var lastStickAt: Date? { didSet { UserDefaults.standard.set(lastStickAt, forKey: "lastStickAt") } }
     var pendingLockAt: Date? { didSet { UserDefaults.standard.set(pendingLockAt, forKey: "pendingLockAt") } }
+    var lockMinutesThisStick: Int = 30
     var unlockAt: Date? { didSet { UserDefaults.standard.set(unlockAt, forKey: "unlockAt") } }
     @ObservationIgnored var lastPoll = Date.distantPast
     @ObservationIgnored var pollTask: Task<Void, Never>?
@@ -98,7 +103,12 @@ final class IQOSManager: NSObject {
         let d = UserDefaults.standard
         autoLockEnabled = d.object(forKey: "autoLockEnabled") as? Bool ?? true
         lockMinutes = d.object(forKey: "lockMinutes") as? Int ?? 30
-        lockDelayMinutes = d.object(forKey: "lockDelayMinutes") as? Int ?? 6
+        lockDelayMinutes = d.object(forKey: "lockDelayMinutes") as? Int ?? 0
+        growDaily = d.object(forKey: "growDaily") as? Bool ?? true
+        growMax = d.object(forKey: "growMax") as? Int ?? 60
+        // Default start: 10 Dec 2026 (30 min that day, +1 min each day after).
+        growStart = d.object(forKey: "growStart") as? Date
+            ?? Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 10)) ?? Date()
         lastStickCount = d.object(forKey: "lastStickCount") as? Int
         lastStickAt = d.object(forKey: "lastStickAt") as? Date
         pendingLockAt = d.object(forKey: "pendingLockAt") as? Date
