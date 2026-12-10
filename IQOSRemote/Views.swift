@@ -18,6 +18,7 @@ struct RootView: View {
     var body: some View {
         TabView {
             DeviceView().tabItem { Label("Device", systemImage: "dot.radiowaves.left.and.right") }
+            StatsView().tabItem { Label("Stats", systemImage: "chart.bar") }
             SettingsView().tabItem { Label("Settings", systemImage: "slider.horizontal.3") }
             DebugView().tabItem { Label("Debug", systemImage: "terminal") }
         }

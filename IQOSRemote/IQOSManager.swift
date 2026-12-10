@@ -75,6 +75,10 @@ final class IQOSManager: NSObject {
     var lastStickAt: Date? { didSet { UserDefaults.standard.set(lastStickAt, forKey: "lastStickAt") } }
     var pendingLockAt: Date? { didSet { UserDefaults.standard.set(pendingLockAt, forKey: "pendingLockAt") } }
     var lockMinutesThisStick: Int = 30
+    // Statistics (see Stats.swift)
+    var stickLog: [Date] { didSet { UserDefaults.standard.set(stickLog, forKey: "stickLog") } }
+    var summaryEnabled: Bool { didSet { UserDefaults.standard.set(summaryEnabled, forKey: "summaryEnabled"); scheduleDailySummary() } }
+    var summaryHour: Int { didSet { UserDefaults.standard.set(summaryHour, forKey: "summaryHour"); scheduleDailySummary() } }
     var unlockAt: Date? { didSet { UserDefaults.standard.set(unlockAt, forKey: "unlockAt") } }
     @ObservationIgnored var lastPoll = Date.distantPast
     @ObservationIgnored var pollTask: Task<Void, Never>?
@@ -113,11 +117,15 @@ final class IQOSManager: NSObject {
         lastStickAt = d.object(forKey: "lastStickAt") as? Date
         pendingLockAt = d.object(forKey: "pendingLockAt") as? Date
         unlockAt = d.object(forKey: "unlockAt") as? Date
+        stickLog = d.object(forKey: "stickLog") as? [Date] ?? []
+        summaryEnabled = d.object(forKey: "summaryEnabled") as? Bool ?? true
+        summaryHour = d.object(forKey: "summaryHour") as? Int ?? 21
         super.init()
         central = CBCentralManager(delegate: self, queue: .main,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: true,
                                              CBCentralManagerOptionRestoreIdentifierKey: "iqoslock.central"])
         startPolling()
+        scheduleDailySummary()
     }
 
     var savedID: UUID? {

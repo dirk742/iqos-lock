@@ -39,6 +39,7 @@ extension IQOSManager {
         lastStickCount = count
         let now = Date()
         lastStickAt = now
+        logSticks(count - last, at: now)
         info("Auto-lock: new stick detected (total \(count))")
         guard autoLockEnabled else { return }
         pendingLockAt = now.addingTimeInterval(Double(lockDelayMinutes) * 60)
