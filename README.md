@@ -50,6 +50,10 @@ Tested on an **ILUMA i PRIME** with iOS 17 or later. Other ILUMA models should w
 
 This is an unofficial project, not affiliated with Philip Morris International. IQOS and ILUMA are their trademarks. The protocol is community reverse-engineered, so **use at your own risk**. It is meant only for adult IQOS users who want to cut down. The best stick is still the one you don't smoke.
 
+## Credits
+
+Huge thanks to **[Youkou970701](https://github.com/Youkou970701)**, who reverse-engineered the IQOS ILUMA Bluetooth protocol and built [IQOS Remote](https://github.com/Youkou970701/iqos-remote), the first native iPhone app for it. Without that work, this app would not exist. If you like this app, go and star the original. 谢谢!
+
 ## License
 
 GPL-3.0, the same as the original. See [LICENSE](LICENSE) and [CHANGES.md](CHANGES.md).
