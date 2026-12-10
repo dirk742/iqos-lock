@@ -115,8 +115,9 @@ final class IQOSManager: NSObject {
         let start = d.object(forKey: "growStart") as? Date
             ?? (d.object(forKey: "stickLog") as? [Date])?.min()
             ?? Date()
-        growStart = Calendar.current.startOfDay(for: start)
-        d.set(growStart, forKey: "growStart")
+        let startDay = Calendar.current.startOfDay(for: start)
+        d.set(startDay, forKey: "growStart")
+        growStart = startDay
         lastStickCount = d.object(forKey: "lastStickCount") as? Int
         lastStickAt = d.object(forKey: "lastStickAt") as? Date
         pendingLockAt = d.object(forKey: "pendingLockAt") as? Date
