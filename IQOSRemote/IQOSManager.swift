@@ -403,9 +403,40 @@ final class IQOSManager: NSObject {
 
     func setLocked(_ lock: Bool) {
         run(lock ? "lock" : "unlock") {
-            try await self.send(lock ? Cmd.lock : Cmd.unlock)
-            self.locked = lock
+            if lock {
+                try await self.send(Cmd.lock)
+                self.locked = true
+            } else {
+                try await self.unlockDevice()
+            }
         }
+    }
+
+    /// Reads the lock state from the device. nil = no (understood) answer.
+    func readLocked() async -> Bool? {
+        guard let f = try? await request(Cmd.lockState) else { return nil }
+        info("Lock state answer: \(f.hex)")
+        return f.count > 4 ? f[4] != 0 : nil
+    }
+
+    /// Unlock and check that it took. Sometimes the IQOS ignores a single unlock;
+    /// lock + unlock again cures that (seen 11/12/2026), so retry that up to 2 times.
+    func unlockDevice() async throws {
+        try await send(Cmd.unlock)
+        try? await Task.sleep(for: .seconds(1))
+        var state = await readLocked()
+        var tries = 0
+        while state != false && tries < 2 {
+            tries += 1
+            info("Unlock check: IQOS \(state == nil ? "gave no clear answer" : "still locked"), retry \(tries): lock + unlock")
+            try await send(Cmd.lock)
+            try? await Task.sleep(for: .seconds(3))
+            try await send(Cmd.unlock)
+            try? await Task.sleep(for: .seconds(1))
+            state = await readLocked()
+        }
+        locked = state ?? false
+        if state == true { log(.error, "IQOS still reports locked after 2 retries. Tap Lock, then Unlock.") }
     }
 
     /// Find my IQOS: vibrate for `seconds`, or until stopped.

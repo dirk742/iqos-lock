@@ -55,8 +55,7 @@ extension IQOSManager {
         let now = Date()
         if now >= until {
             do {
-                try await send(Cmd.unlock)
-                locked = false
+                try await unlockDevice()
                 unlockAt = nil
                 pendingLockAt = nil
                 updateLockActivity()
