@@ -419,24 +419,26 @@ final class IQOSManager: NSObject {
         return f.count > 4 ? f[4] != 0 : nil
     }
 
-    /// Unlock and check that it took. Sometimes the IQOS ignores a single unlock;
-    /// lock + unlock again cures that (seen 11/12/2026), so retry that up to 2 times.
+    /// Unlock reliably. The IQOS often ignores a single unlock, and its lock-state answer
+    /// cannot be trusted (v0.6 showed "unlocked" while still locked, 11/12/2026).
+    /// What always works by hand is lock -> wait -> unlock, so ALWAYS do that cycle.
+    /// The lock-state answer is only logged (Debug tab); if it clearly says locked, cycle once more.
     func unlockDevice() async throws {
+        info("Unlock: unlock, then lock + unlock cycle")
         try await send(Cmd.unlock)
-        try? await Task.sleep(for: .seconds(1))
-        var state = await readLocked()
-        var tries = 0
-        while state != false && tries < 2 {
-            tries += 1
-            info("Unlock check: IQOS \(state == nil ? "gave no clear answer" : "still locked"), retry \(tries): lock + unlock")
+        try? await Task.sleep(for: .seconds(1.5))
+        try await send(Cmd.lock)
+        try? await Task.sleep(for: .seconds(3))
+        try await send(Cmd.unlock)
+        try? await Task.sleep(for: .seconds(1.5))
+        if await readLocked() == true {
+            info("Unlock: IQOS still reports locked, one more cycle")
             try await send(Cmd.lock)
             try? await Task.sleep(for: .seconds(3))
             try await send(Cmd.unlock)
-            try? await Task.sleep(for: .seconds(1))
-            state = await readLocked()
+            _ = await readLocked()
         }
-        locked = state ?? false
-        if state == true { log(.error, "IQOS still reports locked after 2 retries. Tap Lock, then Unlock.") }
+        locked = false
     }
 
     /// Find my IQOS: vibrate for `seconds`, or until stopped.
