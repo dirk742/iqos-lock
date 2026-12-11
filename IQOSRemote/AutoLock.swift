@@ -41,11 +41,12 @@ extension IQOSManager {
         lastStickAt = now
         logSticks(count - last, at: now)
         info("Auto-lock: new stick detected (total \(count))")
-        guard autoLockEnabled else { return }
+        guard autoLockEnabled else { updateLockActivity(); return }
         pendingLockAt = now.addingTimeInterval(Double(lockDelayMinutes) * 60)
         lockMinutesThisStick = lockMinutesOn(now)
         unlockAt = now.addingTimeInterval(Double(lockMinutesThisStick) * 60)
         scheduleUnlockNotification()
+        updateLockActivity()
     }
 
     /// Applies a pending lock or a due unlock. Safe to call often.
@@ -58,6 +59,7 @@ extension IQOSManager {
                 locked = false
                 unlockAt = nil
                 pendingLockAt = nil
+                updateLockActivity()
                 info("Auto-lock: time is up, IQOS unlocked")
             } catch {
                 log(.error, "Auto-unlock failed: \(error.localizedDescription)")
@@ -112,6 +114,7 @@ extension IQOSManager {
         pendingLockAt = nil
         cancelUnlockNotification()
         setLocked(false)
+        updateLockActivity()
     }
 
     // MARK: Notifications

@@ -25,7 +25,10 @@ struct RootView: View {
         .tint(.teal)
         .task { m.requestNotificationPermission() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await m.poll(force: true) } }
+            if phase == .active {
+                m.syncLockActivity()
+                Task { await m.poll(force: true) }
+            }
         }
     }
 }
@@ -265,11 +268,12 @@ struct SettingsView: View {
                         Stepper("Up to: \(m.growMax) min", value: $mb.growMax, in: 5...180, step: 5)
                     }
                     Stepper("Lock starts: \(m.lockDelayMinutes) min after the stick", value: $mb.lockDelayMinutes, in: 0...10)
+                    Toggle("Countdown on lock screen", isOn: $mb.liveActivityEnabled)
                     if m.unlockAt != nil {
                         Button("Unlock now (end this lock)", role: .destructive) { m.unlockNow() }
                     }
                 } header: { Text("Auto-lock") }
-                  footer: { Text("The stick is counted when you finish it; the lock time counts from then. With \"Add 1 minute every day\" the lock time grows by 1 minute each day until the maximum. When the time is up you get a notification; open the app to unlock.") }
+                  footer: { Text("The stick is counted when you finish it; the lock time counts from then. With \"Add 1 minute every day\" the lock time grows by 1 minute each day until the maximum. When the time is up you get a notification; open the app to unlock. \"Countdown on lock screen\" shows a bar of segments (one per minute) that empties until the IQOS is free; it appears after you open the app once.") }
 
                 if m.state != .ready {
                     Section { Text("Connect your IQOS on the Device tab first").foregroundStyle(.secondary) }

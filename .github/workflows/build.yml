@@ -24,6 +24,9 @@ jobs:
           mkdir -p Payload
           cp -R build/Release-iphoneos/IQOSRemote.app Payload/
           /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" Payload/IQOSRemote.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" Payload/IQOSRemote.app/Info.plist
+          ls Payload/IQOSRemote.app/PlugIns
+          /usr/libexec/PlistBuddy -c "Print :NSExtension" Payload/IQOSRemote.app/PlugIns/LockWidget.appex/Info.plist
           zip -qr IQOSLock.ipa Payload
           shasum -a 256 IQOSLock.ipa
       - uses: actions/upload-artifact@v4
