@@ -92,6 +92,7 @@ extension IQOSManager {
             if let c = t.count {
                 puffCount = c
                 checkStick(c)
+                awardJokers()
             }
         }
         await autoLockTick()

@@ -13,7 +13,8 @@ extension IQOSManager {
     /// Logs `n` finished sticks at `date` (more than one if the app missed some while disconnected).
     func logSticks(_ n: Int, at date: Date) {
         guard n > 0 else { return }
-        stickLog.append(contentsOf: Array(repeating: date, count: min(n, 20)))
+        stickLog.append(contentsOf: Array(repeating: date, count: min(n, 60)))
+        persistStats()
         scheduleDailySummary()
     }
 
@@ -57,6 +58,7 @@ extension IQOSManager {
         var text = parts.joined(separator: " · ")
         if let gap = averageGapMinutes(today) { text += "\nAverage time between sticks: \(gap) min" }
         text += "\nLock time today: \(lockMinutesOn(day)) min"
+        text += "\nSaved in total: \(SavingsData.euro(savings.savedTotal(at: day)))"
         return text
     }
 
@@ -111,6 +113,8 @@ struct StatsView: View {
                         }
                         StatRow(icon: "lock", title: "Lock time today", value: "\(m.lockMinutesOn(now)) min")
                     }
+
+                    SavingsSection(now: now)
 
                     Section("Last 14 days") {
                         let data = (0..<14).reversed().compactMap { i -> DayCount? in

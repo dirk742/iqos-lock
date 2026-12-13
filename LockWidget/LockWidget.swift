@@ -8,7 +8,10 @@ import WidgetKit
 
 @main
 struct LockWidgetBundle: WidgetBundle {
-    var body: some Widget { LockLiveActivity() }
+    var body: some Widget {
+        LockLiveActivity()
+        SavingsWidget()
+    }
 }
 
 struct LockLiveActivity: Widget {
@@ -63,6 +66,7 @@ func freeLine(_ s: LockActivityAttributes.ContentState) -> String {
     if let last = s.lastStick, Calendar.current.isDateInToday(last) {
         t += " · last at " + last.formatted(date: .omitted, time: .shortened)
     }
+    if let saved = s.saved { t += " · saved " + saved }
     return t
 }
 
@@ -81,7 +85,8 @@ struct LockScreenView: View {
                 }
                 SegmentBar(range: r, segments: state.minutes).frame(height: 14)
                 Text("Free again at " + r.upperBound.formatted(date: .omitted, time: .shortened)
-                     + " · today \(state.sticksToday) stick\(state.sticksToday == 1 ? "" : "s")")
+                     + " · today \(state.sticksToday) stick\(state.sticksToday == 1 ? "" : "s")"
+                     + (state.saved.map { " · saved " + $0 } ?? ""))
                     .font(.footnote).foregroundStyle(.white.opacity(0.7))
             }
         } else {

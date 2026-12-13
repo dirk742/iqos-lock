@@ -80,6 +80,15 @@ final class IQOSManager: NSObject {
     var summaryEnabled: Bool { didSet { UserDefaults.standard.set(summaryEnabled, forKey: "summaryEnabled"); scheduleDailySummary() } }
     var summaryHour: Int { didSet { UserDefaults.standard.set(summaryHour, forKey: "summaryHour"); scheduleDailySummary() } }
     var unlockAt: Date? { didSet { UserDefaults.standard.set(unlockAt, forKey: "unlockAt") } }
+    // Savings + jokers (see Savings.swift, Joker.swift, Backup.swift)
+    var baseline: Int { didSet { UserDefaults.standard.set(baseline, forKey: "baseline"); persistStats() } }
+    var packPrice: Double { didSet { UserDefaults.standard.set(packPrice, forKey: "packPrice"); persistStats() } }
+    var jokersEnabled: Bool { didSet { UserDefaults.standard.set(jokersEnabled, forKey: "jokersEnabled") } }
+    var jokers: Int { didSet { UserDefaults.standard.set(jokers, forKey: "jokers") } }
+    var jokerCheckedDay: Date? { didSet { UserDefaults.standard.set(jokerCheckedDay, forKey: "jokerCheckedDay") } }
+    var jokerUsedFor: Date? { didSet { UserDefaults.standard.set(jokerUsedFor, forKey: "jokerUsedFor") } }
+    var backupOK = false
+    var widgetOK = false
     // Lock-screen countdown (see LiveActivity.swift)
     var liveActivityEnabled: Bool { didSet { UserDefaults.standard.set(liveActivityEnabled, forKey: "liveActivityEnabled"); updateLockActivity() } }
     @ObservationIgnored var lastPoll = Date.distantPast
@@ -105,6 +114,7 @@ final class IQOSManager: NSObject {
     private static let savedIDKey = "savedPeripheralID"
 
     override init() {
+        KeychainBackup.restoreIfFreshInstall()
         autoReconnect = UserDefaults.standard.object(forKey: "autoReconnect") as? Bool ?? true
         let d = UserDefaults.standard
         autoLockEnabled = d.object(forKey: "autoLockEnabled") as? Bool ?? true
@@ -128,6 +138,12 @@ final class IQOSManager: NSObject {
         liveActivityEnabled = d.object(forKey: "liveActivityEnabled") as? Bool ?? true
         summaryEnabled = d.object(forKey: "summaryEnabled") as? Bool ?? true
         summaryHour = d.object(forKey: "summaryHour") as? Int ?? 21
+        baseline = d.object(forKey: "baseline") as? Int ?? 20
+        packPrice = d.object(forKey: "packPrice") as? Double ?? 4
+        jokersEnabled = d.object(forKey: "jokersEnabled") as? Bool ?? true
+        jokers = d.object(forKey: "jokers") as? Int ?? 0
+        jokerCheckedDay = d.object(forKey: "jokerCheckedDay") as? Date
+        jokerUsedFor = d.object(forKey: "jokerUsedFor") as? Date
         super.init()
         central = CBCentralManager(delegate: self, queue: .main,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: true,

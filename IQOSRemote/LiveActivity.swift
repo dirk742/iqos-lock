@@ -15,12 +15,13 @@ extension IQOSManager {
 
     private func activityState() -> LockActivityAttributes.ContentState {
         let today = sticks(on: Date())
+        let saved = SavingsData.euro(savings.savedTotal(at: Date()))
         if let end = unlockAt, end > Date() {
             let start = lastStickAt ?? end.addingTimeInterval(-Double(lockMinutesThisStick) * 60)
             let mins = max(1, Int((end.timeIntervalSince(start) / 60).rounded()))
-            return .init(lockStart: start, lockEnd: end, minutes: mins, sticksToday: today.count, lastStick: lastStickAt)
+            return .init(lockStart: start, lockEnd: end, minutes: mins, sticksToday: today.count, lastStick: lastStickAt, saved: saved)
         }
-        return .init(lockStart: nil, lockEnd: nil, minutes: 0, sticksToday: today.count, lastStick: lastStickAt)
+        return .init(lockStart: nil, lockEnd: nil, minutes: 0, sticksToday: today.count, lastStick: lastStickAt, saved: saved)
     }
 
     /// Update the countdown (works in the background). Starts one if none is running and iOS allows it.

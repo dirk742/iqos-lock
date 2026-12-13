@@ -26,6 +26,7 @@ struct RootView: View {
         .task { m.requestNotificationPermission() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                m.persistStats()
                 m.syncLockActivity()
                 Task { await m.poll(force: true) }
             }
@@ -85,7 +86,10 @@ struct DeviceView: View {
         NavigationStack {
             List {
                 Section { StatusHeader() }
-                Section("Auto-lock") { AutoLockCard() }
+                Section("Auto-lock") {
+                    AutoLockCard()
+                    JokerRow()
+                }
 
                 if m.state == .ready {
                     Section("Battery & stats") {
@@ -274,6 +278,15 @@ struct SettingsView: View {
                     }
                 } header: { Text("Auto-lock") }
                   footer: { Text("The stick is counted when you finish it; the lock time counts from then. With \"Add 1 minute every day\" the lock time grows by 1 minute each day until the maximum. When the time is up you get a notification; open the app to unlock. \"Countdown on lock screen\" shows a bar of segments (one per minute) that empties until the IQOS is free; it appears after you open the app once.") }
+
+                Section {
+                    Stepper("Before: \(m.baseline) sticks a day", value: $mb.baseline, in: 1...60)
+                    Stepper("Pack of 20: \(SavingsData.euro(m.packPrice))", value: $mb.packPrice, in: 0.5...20, step: 0.1)
+                    Toggle("Jokers", isOn: $mb.jokersEnabled)
+                } header: { Text("Savings and jokers") }
+                  footer: { Text("A day below your 7-day average earns 1 joker for the next day (2 at most). A joker halves one lock time. Jokers start after 3 full days of counting.") }
+
+                BackupSection()
 
                 if m.state != .ready {
                     Section { Text("Connect your IQOS on the Device tab first").foregroundStyle(.secondary) }

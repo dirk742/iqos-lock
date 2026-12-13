@@ -15,6 +15,8 @@ struct LockActivityAttributes: ActivityAttributes {
         var minutes: Int
         var sticksToday: Int
         var lastStick: Date?
+        /// Total money saved, ready to show (nil in activities from older versions).
+        var saved: String?
 
         var isLocked: Bool {
             guard let end = lockEnd else { return false }
