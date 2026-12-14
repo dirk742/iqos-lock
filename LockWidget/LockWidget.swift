@@ -35,7 +35,7 @@ struct LockLiveActivity: Widget {
                             .monospacedDigit().font(.title2.weight(.semibold))
                             .multilineTextAlignment(.trailing).frame(maxWidth: 90)
                     } else {
-                        Text("free").font(.title3.weight(.semibold)).foregroundStyle(.teal)
+                        Text(s.isUnlocking ? "open…" : "free").font(.title3.weight(.semibold)).foregroundStyle(.teal)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -52,7 +52,7 @@ struct LockLiveActivity: Widget {
                     Text(timerInterval: r, countsDown: true)
                         .monospacedDigit().frame(maxWidth: 46)
                 } else {
-                    Text("free").foregroundStyle(.teal)
+                    Text(s.isUnlocking ? "open…" : "free").foregroundStyle(.teal)
                 }
             } minimal: {
                 Image(systemName: s.isLocked ? "lock.fill" : "lock.open.fill").foregroundStyle(.teal)
@@ -62,6 +62,7 @@ struct LockLiveActivity: Widget {
 }
 
 func freeLine(_ s: LockActivityAttributes.ContentState) -> String {
+    if s.isUnlocking { return "Still locked? Open IQOS Lock." }
     var t = "Today: \(s.sticksToday) stick\(s.sticksToday == 1 ? "" : "s")"
     if let last = s.lastStick, Calendar.current.isDateInToday(last) {
         t += " · last at " + last.formatted(date: .omitted, time: .shortened)
@@ -93,7 +94,7 @@ struct LockScreenView: View {
             HStack(spacing: 12) {
                 Image(systemName: "lock.open.fill").font(.title2).foregroundStyle(.teal)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("IQOS free").font(.headline).foregroundStyle(.white)
+                    Text(state.isUnlocking ? "Time is up, unlocking…" : "IQOS free").font(.headline).foregroundStyle(.white)
                     Text(freeLine(state)).font(.footnote).foregroundStyle(.white.opacity(0.7))
                 }
                 Spacer()

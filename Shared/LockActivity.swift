@@ -22,6 +22,8 @@ struct LockActivityAttributes: ActivityAttributes {
             guard let end = lockEnd else { return false }
             return end > Date()
         }
+        /// The time is over, but the IQOS has not confirmed the unlock yet.
+        var isUnlocking: Bool { lockEnd != nil && !isLocked }
         /// Safe range for timer views (start is never after end).
         var range: ClosedRange<Date>? {
             guard let s = lockStart, let e = lockEnd else { return nil }

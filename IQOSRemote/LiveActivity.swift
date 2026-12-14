@@ -16,7 +16,7 @@ extension IQOSManager {
     private func activityState() -> LockActivityAttributes.ContentState {
         let today = sticks(on: Date())
         let saved = SavingsData.euro(savings.savedTotal(at: Date()))
-        if let end = unlockAt, end > Date() {
+        if let end = unlockAt {   // also after the time is up, until the unlock is confirmed
             let start = lastStickAt ?? end.addingTimeInterval(-Double(lockMinutesThisStick) * 60)
             let mins = max(1, Int((end.timeIntervalSince(start) / 60).rounded()))
             return .init(lockStart: start, lockEnd: end, minutes: mins, sticksToday: today.count, lastStick: lastStickAt, saved: saved)

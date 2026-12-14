@@ -16,6 +16,9 @@ Based on https://github.com/Youkou970701/iqos-remote (GPL-3.0). Changes in this 
 - Money saved compared with the old habit (sticks per day and pack price adjustable), in the Stats tab, on the lock screen and in a home-screen widget (v0.8).
 - Jokers: a day below the 7-day average earns one joker, which halves one lock time (max 2 saved) (v0.8).
 - Statistics backup: automatic copy in the keychain, plus save to / restore from a file (v0.8).
+- The lock only ends when the IQOS confirms it is unlocked; otherwise the app keeps trying, also when the holder
+  goes back in the charger or the IQOS reconnects. Background time for the unlock, small reads that keep the app
+  awake during a lock, "unlocking" shown until confirmed, event log kept across restarts (v0.9).
 - GitHub Actions workflow that builds an unsigned IPA.
 - New README.md for this fork; the original Chinese README moved to README.zh.md.
 

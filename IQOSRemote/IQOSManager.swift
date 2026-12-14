@@ -26,6 +26,10 @@ enum ConnState: Equatable {
     case bluetoothOff, idle, scanning, connecting, discovering, ready
 }
 
+/// Lets the expiration handler know its own task id.
+@MainActor
+final class BackgroundBox { var id: UIBackgroundTaskIdentifier = .invalid }
+
 @MainActor
 @Observable
 final class IQOSManager: NSObject {
@@ -93,6 +97,15 @@ final class IQOSManager: NSObject {
     var liveActivityEnabled: Bool { didSet { UserDefaults.standard.set(liveActivityEnabled, forKey: "liveActivityEnabled"); updateLockActivity() } }
     @ObservationIgnored var lastPoll = Date.distantPast
     @ObservationIgnored var pollTask: Task<Void, Never>?
+    @ObservationIgnored var ticking = false
+    @ObservationIgnored var keepAliveTask: Task<Void, Never>?
+    @ObservationIgnored var unlockAttempts = 0
+    /// Extra checks left after an unlock (the holder may have been out of the charger).
+    @ObservationIgnored var rechecks: Int = UserDefaults.standard.integer(forKey: "unlockRechecks") {
+        didSet { UserDefaults.standard.set(rechecks, forKey: "unlockRechecks") }
+    }
+    @ObservationIgnored private var backgroundTasks: Set<UIBackgroundTaskIdentifier> = []
+    @ObservationIgnored private var eventLog: [String] = UserDefaults.standard.stringArray(forKey: "eventLog") ?? []
 
     var log: [LogLine] = []
     var showAllDevices = false
@@ -148,6 +161,8 @@ final class IQOSManager: NSObject {
         central = CBCentralManager(delegate: self, queue: .main,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: true,
                                              CBCentralManagerOptionRestoreIdentifierKey: "iqoslock.central"])
+        log = eventLog.map { LogLine(kind: .info, text: "(earlier) " + $0) }
+        info("App started")
         startPolling()
         scheduleDailySummary()
     }
@@ -420,6 +435,9 @@ final class IQOSManager: NSObject {
     func setLocked(_ lock: Bool) {
         run(lock ? "lock" : "unlock") {
             if lock {
+                // A lock by hand stays until the user unlocks (or the next stick's lock ends).
+                self.rechecks = 0
+                if let until = self.unlockAt, until <= Date() { self.unlockAt = nil; self.updateLockActivity() }
                 try await self.send(Cmd.lock)
                 self.locked = true
             } else {
@@ -435,26 +453,60 @@ final class IQOSManager: NSObject {
         return f.count > 4 ? f[4] != 0 : nil
     }
 
-    /// Unlock reliably. The IQOS often ignores a single unlock, and its lock-state answer
-    /// cannot be trusted (v0.6 showed "unlocked" while still locked, 11/12/2026).
-    /// What always works by hand is lock -> wait -> unlock, so ALWAYS do that cycle.
-    /// The lock-state answer is only logged (Debug tab); if it clearly says locked, cycle once more.
-    func unlockDevice() async throws {
-        info("Unlock: unlock, then lock + unlock cycle")
+    /// Unlock and report whether the IQOS confirmed it.
+    /// `cycle`: the IQOS often ignores a single unlock; lock -> wait -> unlock cures that.
+    /// Runs inside a background task, so iOS does not suspend the app between the lock and the
+    /// second unlock (that would leave the IQOS locked).
+    /// Returns true = reports unlocked, false = reports locked, nil = no answer.
+    @discardableResult
+    func unlockDevice(cycle: Bool = true) async throws -> Bool? {
+        let bg = beginBackground("unlock")
+        defer { endBackground(bg) }
+        info("Unlock: \(cycle ? "unlock + lock + unlock" : "plain unlock")")
         try await send(Cmd.unlock)
+        if cycle { try await lockUnlockCycle() }
+        try? await Task.sleep(for: .seconds(1.5))
+        var stillLocked = await readLocked()
+        if stillLocked == true {
+            info("Unlock: IQOS still reports locked, one more cycle")
+            try await lockUnlockCycle()
+            try? await Task.sleep(for: .seconds(1.5))
+            stillLocked = await readLocked()
+        }
+        locked = stillLocked
+        return stillLocked.map { !$0 }
+    }
+
+    private func lockUnlockCycle() async throws {
         try? await Task.sleep(for: .seconds(1.5))
         try await send(Cmd.lock)
         try? await Task.sleep(for: .seconds(3))
         try await send(Cmd.unlock)
-        try? await Task.sleep(for: .seconds(1.5))
-        if await readLocked() == true {
-            info("Unlock: IQOS still reports locked, one more cycle")
-            try await send(Cmd.lock)
-            try? await Task.sleep(for: .seconds(3))
-            try await send(Cmd.unlock)
-            _ = await readLocked()
+    }
+
+    // MARK: - Background time
+
+    func beginBackground(_ name: String) -> UIBackgroundTaskIdentifier {
+        let box = BackgroundBox()
+        box.id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.info("Background time ran out (\(name))")
+                self?.endBackground(box.id)
+            }
         }
-        locked = false
+        if box.id != .invalid { backgroundTasks.insert(box.id) }
+        return box.id
+    }
+
+    func endBackground(_ id: UIBackgroundTaskIdentifier) {
+        guard backgroundTasks.remove(id) != nil else { return }
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    /// A small read whose answer wakes the app again (used while a lock is running).
+    func keepAliveRead() {
+        guard state == .ready, let c = batteryChar else { return }
+        peripheral?.readValue(for: c)
     }
 
     /// Find my IQOS: vibrate for `seconds`, or until stopped.
@@ -493,6 +545,12 @@ final class IQOSManager: NSObject {
         print("[IQOS] \(kind) \(text)")
         #endif
         if log.count > 500 { log.removeFirst(log.count - 500) }
+        // Keep the events (not the raw traffic) across restarts, to find out what happened later.
+        if kind == .info || kind == .error {
+            eventLog.append(Date().formatted(.dateTime.day().month().hour().minute().second()) + " " + text)
+            if eventLog.count > 250 { eventLog.removeFirst(eventLog.count - 250) }
+            UserDefaults.standard.set(eventLog, forKey: "eventLog")
+        }
     }
 
     var logText: String {
@@ -628,7 +686,14 @@ extension IQOSManager: CBPeripheralDelegate {
             if characteristic.uuid == IQOSUUID.scpControl, state == .discovering {
                 state = .ready
                 info("Ready")
-                Task { await refreshAll() }
+                Task {
+                    // Lock rules first: after a background wake-up there is little time.
+                    let bg = beginBackground("reconnect")
+                    defer { endBackground(bg) }
+                    await poll(force: true, event: true)
+                    startKeepAlive()
+                    await refreshAll()
+                }
             }
         }
     }
@@ -650,7 +715,7 @@ extension IQOSManager: CBPeripheralDelegate {
                 if bytes.count >= 3 { chargerBattery = Int(bytes[2]) }
                 if bytes.count >= 6 { chargerVoltage = Double(UInt16(bytes[4]) | UInt16(bytes[5]) << 8) / 1000 }
                 if bytes.count >= 7, model.hasHolder || model == .unknown { holderBattery = Int(bytes[6]) }
-                if state == .ready { Task { await poll() } }
+                if state == .ready { Task { await poll(event: true) } }
             case IQOSUUID.modelNumber: modelNumber = text
             case IQOSUUID.serialNumber: serialNumber = text
             case IQOSUUID.softwareRevision: softwareRevision = text
